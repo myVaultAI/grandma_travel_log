@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { Trip, Idea, TabView } from './types';
 import { TripCard } from './components/TripCard';
 import { IdeaCard } from './components/IdeaCard';
 import { Statistics } from './components/Statistics';
 import { TripModal, AddIdeaModal } from './components/Modals';
-import { Calendar, PieChart, Lightbulb, Download, Plus, FileJson, Copy, Upload } from 'lucide-react';
+import { Calendar, PieChart, Lightbulb, Download, Plus, FileJson, Copy, Upload, Cloud, Link as LinkIcon, ExternalLink, CloudLightning } from 'lucide-react';
 
 // Initial Demo Data
 const INITIAL_TRIPS: Trip[] = [
@@ -96,32 +96,157 @@ const App: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   
+  // Cloud Sync State
+  const [shareId, setShareId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'offline' | 'loading' | 'synced' | 'saving' | 'error'>('offline');
+  const initialLoadComplete = useRef(false);
+
   // Modals & Edit State
   const [isTripModalOpen, setIsTripModalOpen] = useState(false);
   const [isIdeaModalOpen, setIsIdeaModalOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
 
-  // Load Data
+  // 1. Initial Load (URL vs LocalStorage)
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const planId = params.get('plan');
+
+    if (planId) {
+      // Load from Cloud
+      setShareId(planId);
+      setSyncStatus('loading');
+      fetch(`https://jsonblob.com/api/jsonBlob/${planId}`)
+        .then(res => {
+          if (!res.ok) throw new Error('Failed to fetch plan');
+          return res.json();
+        })
+        .then(data => {
+          if (data.trips) setTrips(data.trips);
+          if (data.ideas) setIdeas(data.ideas);
+          setSyncStatus('synced');
+          initialLoadComplete.current = true;
+        })
+        .catch(err => {
+          console.error("Error loading cloud plan:", err);
+          setSyncStatus('error');
+          alert("Could not load the shared plan. It might have expired or the ID is incorrect. Loaded local data instead.");
+          // Fallback to local
+          loadLocalData();
+          initialLoadComplete.current = true;
+        });
+    } else {
+      // Load from LocalStorage
+      loadLocalData();
+      initialLoadComplete.current = true;
+    }
+  }, []);
+
+  const loadLocalData = () => {
     const savedTrips = localStorage.getItem('grandmaTrips');
     const savedIdeas = localStorage.getItem('grandmaIdeas');
-    
     if (savedTrips) {
       setTrips(JSON.parse(savedTrips));
     } else {
       setTrips(INITIAL_TRIPS);
     }
-
     if (savedIdeas) {
       setIdeas(JSON.parse(savedIdeas));
     }
-  }, []);
+  };
 
-  // Save Data
+  // 2. Save Data (Cloud Auto-Save vs LocalStorage)
   useEffect(() => {
-    localStorage.setItem('grandmaTrips', JSON.stringify(trips));
-    localStorage.setItem('grandmaIdeas', JSON.stringify(ideas));
-  }, [trips, ideas]);
+    if (!initialLoadComplete.current) return;
+
+    if (shareId) {
+      // Cloud Save (Debounced)
+      const saveData = async () => {
+        setSyncStatus('saving');
+        try {
+          const res = await fetch(`https://jsonblob.com/api/jsonBlob/${shareId}`, {
+            method: 'PUT',
+            headers: { 
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({ trips, ideas })
+          });
+          if (res.ok) {
+            setSyncStatus('synced');
+          } else {
+            setSyncStatus('error');
+          }
+        } catch (e) {
+          console.error("Sync error:", e);
+          setSyncStatus('error');
+        }
+      };
+
+      const timeoutId = setTimeout(saveData, 2000); // 2s debounce
+      return () => clearTimeout(timeoutId);
+
+    } else {
+      // Local Storage Save
+      localStorage.setItem('grandmaTrips', JSON.stringify(trips));
+      localStorage.setItem('grandmaIdeas', JSON.stringify(ideas));
+    }
+  }, [trips, ideas, shareId]);
+
+
+  // 3. Start Cloud Session
+  const startCloudSession = async () => {
+    if (!window.confirm("This will create a live shareable link for your current itinerary. Anyone with the link can view and edit it. Continue?")) return;
+    
+    setSyncStatus('saving');
+    try {
+      const res = await fetch('https://jsonblob.com/api/jsonBlob', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({ trips, ideas })
+      });
+
+      if (res.ok) {
+        // The ID is usually returned in the Location header, but CORS might obscure it.
+        // However, standard JSONBlob behavior with Accept: application/json sometimes returns location in header.
+        // Let's rely on the Location header which is standard.
+        const locationHeader = res.headers.get('Location');
+        if (locationHeader) {
+          const newId = locationHeader.split('/').pop();
+          if (newId) {
+            setShareId(newId);
+            // Update URL without reload
+            const newUrl = `${window.location.pathname}?plan=${newId}`;
+            window.history.pushState({ path: newUrl }, '', newUrl);
+            setSyncStatus('synced');
+            alert("✅ Session Started! The URL in your browser is now a live link. Share it with family!");
+          } else {
+             throw new Error("Could not parse ID");
+          }
+        } else {
+           throw new Error("No Location header received");
+        }
+      } else {
+        throw new Error("API responded with error");
+      }
+    } catch (e) {
+      console.error("Failed to create session:", e);
+      setSyncStatus('error');
+      alert("Failed to start cloud session. Please try again.");
+    }
+  };
+
+  const copyShareLink = () => {
+     if (shareId) {
+         navigator.clipboard.writeText(window.location.href).then(() => {
+             alert('🔗 Link copied! Send this to family members so they can view and edit.');
+         });
+     } else {
+         alert('Please start a cloud session first.');
+     }
+  };
 
   const openAddTripModal = () => {
     setEditingTrip(null);
@@ -136,15 +261,11 @@ const App: React.FC = () => {
   const handleSaveTrip = (trip: Trip) => {
     let newTrips: Trip[];
     if (editingTrip) {
-      // Update existing
       newTrips = trips.map(t => t.id === trip.id ? trip : t);
     } else {
-      // Add new
       newTrips = [...trips, trip];
     }
-    // Sort by date - this ensures new trips shuffle into the correct chronological order
     newTrips.sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
-    
     setTrips(newTrips);
     setEditingTrip(null);
     setIsTripModalOpen(false);
@@ -196,7 +317,7 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
-      <Header />
+      <Header syncStatus={syncStatus} shareId={shareId} />
       
       <main className="max-w-5xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
         
@@ -206,7 +327,7 @@ const App: React.FC = () => {
             { id: TabView.TRIPS, label: 'Trips', icon: Calendar },
             { id: TabView.CHART, label: 'Time Division', icon: PieChart },
             { id: TabView.IDEAS, label: 'Activity Ideas', icon: Lightbulb },
-            { id: TabView.EXPORT, label: 'Export Data', icon: Download },
+            { id: TabView.EXPORT, label: 'Export & Sync', icon: Download },
           ].map(tab => (
             <button
               key={tab.id}
@@ -227,7 +348,7 @@ const App: React.FC = () => {
         <div className="min-h-[400px]">
           {activeTab === TabView.TRIPS && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Add New Trip Card - Always visible */}
+              {/* Add New Trip Card */}
               <button
                 onClick={openAddTripModal}
                 className="min-h-[250px] flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-primary hover:bg-indigo-50 hover:text-primary transition-all duration-200 group p-6"
@@ -283,12 +404,49 @@ const App: React.FC = () => {
 
           {activeTab === TabView.EXPORT && (
             <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
-              <div className="text-center mb-8">
-                <div className="bg-blue-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                   <Download className="text-blue-600 w-8 h-8" />
+              
+              {/* Cloud Sync Section */}
+              <div className="mb-10 pb-10 border-b border-gray-100">
+                <div className="text-center mb-6">
+                    <div className="bg-indigo-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                       <Cloud className="text-indigo-600 w-8 h-8" />
+                    </div>
+                    <h2 className="text-2xl font-bold text-gray-900">Cloud Sync (Beta)</h2>
+                    <p className="text-gray-500 mt-2">
+                        {shareId ? "Session active! Your data is syncing live." : "Create a shared link to edit with family in real-time."}
+                    </p>
                 </div>
-                <h2 className="text-2xl font-bold text-gray-900">Data Management</h2>
-                <p className="text-gray-500 mt-2">Save your itinerary to a file or share it with family members.</p>
+                
+                {!shareId ? (
+                    <button 
+                        onClick={startCloudSession}
+                        className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white p-4 rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all hover:scale-[1.02]"
+                    >
+                        <CloudLightning size={20} /> Start Live Cloud Session
+                    </button>
+                ) : (
+                    <div className="space-y-3">
+                        <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center gap-3 text-green-800">
+                            <Cloud size={20} />
+                            <div>
+                                <div className="font-bold">Sync Active</div>
+                                <div className="text-sm opacity-80">Any changes you make are saved automatically.</div>
+                            </div>
+                        </div>
+                        <button 
+                            onClick={copyShareLink}
+                            className="w-full flex items-center justify-center gap-2 bg-white border-2 border-indigo-600 text-indigo-700 hover:bg-indigo-50 p-3 rounded-xl font-bold transition-all"
+                        >
+                            <LinkIcon size={20} /> Copy Shareable Link
+                        </button>
+                        <p className="text-xs text-center text-gray-400">Share this link with family. Anyone with the link can edit.</p>
+                    </div>
+                )}
+              </div>
+
+              {/* Traditional Export */}
+              <div className="text-center mb-6">
+                <h3 className="text-lg font-bold text-gray-800">Manual Backup</h3>
               </div>
 
               <div className="grid gap-4">
@@ -311,8 +469,8 @@ const App: React.FC = () => {
                        <Copy size={20} />
                     </div>
                     <div className="text-left">
-                      <div className="font-semibold text-gray-900">Copy Shareable Data</div>
-                      <div className="text-sm text-gray-500">Copy to clipboard to message family</div>
+                      <div className="font-semibold text-gray-900">Copy Static Data</div>
+                      <div className="text-sm text-gray-500">Copy current state to clipboard</div>
                     </div>
                   </div>
                   <Copy size={18} className="text-gray-400 group-hover:text-emerald-600" />
@@ -333,7 +491,7 @@ const App: React.FC = () => {
               </div>
               
               <div className="mt-8 p-4 bg-yellow-50 rounded-lg border border-yellow-100 text-sm text-yellow-800">
-                <strong>⚠️ Note:</strong> Data is saved in your browser's local storage. If you switch devices or clear cache, use the export feature to save your data.
+                <strong>⚠️ Note:</strong> Manual backups are recommended even when using Cloud Sync.
               </div>
             </div>
           )}
