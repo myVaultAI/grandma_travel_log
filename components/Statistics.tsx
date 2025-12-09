@@ -8,8 +8,13 @@ interface StatisticsProps {
 }
 
 export const Statistics: React.FC<StatisticsProps> = ({ trips }) => {
-  // Aggregate data
-  const totals = { ellyse: 0, emilio: 0, thor: 0 };
+  // Aggregate data dynamically based on defined HOUSES
+  const totals: Record<string, number> = {};
+  
+  // Initialize all house counters to 0
+  HOUSES.forEach(house => {
+    totals[house.id] = 0;
+  });
   
   trips.forEach(trip => {
     if (trip.segments) {
@@ -20,18 +25,20 @@ export const Statistics: React.FC<StatisticsProps> = ({ trips }) => {
         const diffTime = Math.abs(end.getTime() - start.getTime());
         const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); // Calculate days
         
-        if (totals[segment.houseId as keyof typeof totals] !== undefined) {
-          totals[segment.houseId as keyof typeof totals] += days;
+        // Only count if the houseId matches one of our known houses
+        if (totals[segment.houseId] !== undefined) {
+          totals[segment.houseId] += days;
         }
       });
     }
   });
 
-  const totalDays = totals.ellyse + totals.emilio + totals.thor;
+  // Calculate grand total
+  const totalDays = Object.values(totals).reduce((sum, count) => sum + count, 0);
 
   const data = HOUSES.map(house => ({
     name: house.label,
-    value: totals[house.id as keyof typeof totals],
+    value: totals[house.id],
     color: house.color
   })).filter(item => item.value > 0);
 
@@ -55,9 +62,10 @@ export const Statistics: React.FC<StatisticsProps> = ({ trips }) => {
       
       {/* 
          Fix for Recharts warning: "width(-1) and height(-1) of chart should be greater than 0"
-         Providing an explicit style object with height ensures ResponsiveContainer can measure it immediately.
+         Added minWidth: 0 to the container style as suggested by the error message.
+         This ensures the container has a valid box model context for the ResponsiveContainer to measure.
       */}
-      <div style={{ width: '100%', height: 400 }}>
+      <div style={{ width: '100%', height: 400, minWidth: 0 }}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
@@ -82,7 +90,7 @@ export const Statistics: React.FC<StatisticsProps> = ({ trips }) => {
         </ResponsiveContainer>
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-4 border-t border-gray-100 pt-6">
+      <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-gray-100 pt-6">
         {data.map((item) => (
           <div key={item.name} className="text-center">
             <div className="text-2xl font-bold" style={{ color: item.color }}>
