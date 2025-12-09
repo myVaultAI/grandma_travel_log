@@ -1,53 +1,94 @@
+
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { Trip, Idea, TabView } from './types';
 import { TripCard } from './components/TripCard';
 import { IdeaCard } from './components/IdeaCard';
 import { Statistics } from './components/Statistics';
-import { AddTripModal, AddIdeaModal } from './components/Modals';
+import { TripModal, AddIdeaModal } from './components/Modals';
 import { Calendar, PieChart, Lightbulb, Download, Plus, FileJson, Copy, Upload } from 'lucide-react';
 
 // Initial Demo Data
 const INITIAL_TRIPS: Trip[] = [
   {
+    id: 101,
+    startDate: '2025-10-01',
+    endDate: '2025-10-05',
+    pickupPerson: "Ellyse",
+    notes: "Aurora's Birthday celebration.",
+    flightNumber: "",
+    arrivalTime: "",
+    segments: [
+      { id: 's1', houseId: 'ellyse', startDate: '2025-10-01', endDate: '2025-10-05' }
+    ],
+    events: [
+      { id: 'e1', title: "Aurora's Birthday Party", date: '2025-10-03' }
+    ]
+  },
+  {
+    id: 102,
+    startDate: '2025-12-12',
+    endDate: '2025-12-21',
+    pickupPerson: "Emilio",
+    notes: "Orlando Visit. Drop off at airport on the 21st by Thor.",
+    flightNumber: "",
+    arrivalTime: "",
+    segments: [
+      { id: 's1', houseId: 'emilio', startDate: '2025-12-12', endDate: '2025-12-16' },
+      { id: 's2', houseId: 'ellyse', startDate: '2025-12-16', endDate: '2025-12-17' },
+      { id: 's3', houseId: 'thor', startDate: '2025-12-17', endDate: '2025-12-21' }
+    ],
+    events: []
+  },
+  {
     id: 1,
     startDate: '2025-12-26',
     endDate: '2026-01-03',
-    pickupPerson: "Thor's House",
-    stays: { ellyse: 0, emilio: 0, thor: 0 },
+    pickupPerson: "Thor",
+    segments: [], // Car trip implies maybe staying at hotels or not assigned to a house for graph
     notes: "Tentative—Jason, Pauli & Thor for After Christmas week. 2 hotel rooms in NYC. Car trip to Grandma’s house.",
     flightNumber: "Car Trip",
-    arrivalTime: ""
+    arrivalTime: "",
+    events: []
   },
   {
     id: 2,
     startDate: '2026-01-16',
     endDate: '2026-01-18',
     pickupPerson: "Ellyse",
-    stays: { ellyse: 0, emilio: 0, thor: 0 },
+    segments: [], // Staying at AirBnB
     notes: "Thelma’s 80th birthday party in Miami (Sat Jan 17). Staying at Air B&B with Julie & Jorge. Jason might attend.",
     flightNumber: "Fly to Miami",
-    arrivalTime: ""
+    arrivalTime: "",
+    events: [
+      { id: 'e1', title: "Thelma's 80th Birthday", date: '2026-01-17' }
+    ]
   },
   {
     id: 3,
     startDate: '2026-02-01',
     endDate: '2026-02-09',
     pickupPerson: "Emilio",
-    stays: { ellyse: 0, emilio: 9, thor: 0 },
-    notes: "Emilio & Gillian’s wedding. Wedding rehearsal lunch Fri Feb 6. Staying at Emilio's house.",
+    segments: [
+      { id: 's1', houseId: 'emilio', startDate: '2026-02-01', endDate: '2026-02-09' }
+    ],
+    notes: "Emilio & Gillian’s wedding. Staying at Emilio's house.",
     flightNumber: "Depart DE",
-    arrivalTime: ""
+    arrivalTime: "",
+    events: [
+      { id: 'e1', title: "Wedding Rehearsal Lunch", date: '2026-02-06' }
+    ]
   },
   {
     id: 4,
     startDate: '2026-08-05',
     endDate: '2026-08-10',
     pickupPerson: "Ellyse",
-    stays: { ellyse: 0, emilio: 0, thor: 0 },
+    segments: [], // Cruise
     notes: "60th Birthday cruise. Fly to Orlando or Daytona.",
     flightNumber: "Fly to FL",
-    arrivalTime: ""
+    arrivalTime: "",
+    events: []
   }
 ];
 
@@ -56,9 +97,10 @@ const App: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   
-  // Modals
+  // Modals & Edit State
   const [isTripModalOpen, setIsTripModalOpen] = useState(false);
   const [isIdeaModalOpen, setIsIdeaModalOpen] = useState(false);
+  const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
 
   // Load Data
   useEffect(() => {
@@ -82,9 +124,31 @@ const App: React.FC = () => {
     localStorage.setItem('grandmaIdeas', JSON.stringify(ideas));
   }, [trips, ideas]);
 
-  const handleAddTrip = (trip: Trip) => {
-    const newTrips = [...trips, trip].sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
+  const openAddTripModal = () => {
+    setEditingTrip(null);
+    setIsTripModalOpen(true);
+  };
+
+  const openEditTripModal = (trip: Trip) => {
+    setEditingTrip(trip);
+    setIsTripModalOpen(true);
+  };
+
+  const handleSaveTrip = (trip: Trip) => {
+    let newTrips: Trip[];
+    if (editingTrip) {
+      // Update existing
+      newTrips = trips.map(t => t.id === trip.id ? trip : t);
+    } else {
+      // Add new
+      newTrips = [...trips, trip];
+    }
+    // Sort by date
+    newTrips.sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
+    
     setTrips(newTrips);
+    setEditingTrip(null);
+    setIsTripModalOpen(false);
   };
 
   const handleDeleteTrip = (id: number) => {
@@ -170,7 +234,7 @@ const App: React.FC = () => {
                   <h3 className="mt-2 text-sm font-medium text-gray-900">No trips planned</h3>
                   <p className="mt-1 text-sm text-gray-500">Get started by adding a new trip for Grandma.</p>
                   <div className="mt-6">
-                    <button onClick={() => setIsTripModalOpen(true)} className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-primary hover:bg-indigo-700">
+                    <button onClick={openAddTripModal} className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-primary hover:bg-indigo-700">
                       <Plus className="-ml-1 mr-2 h-5 w-5" aria-hidden="true" />
                       Add First Trip
                     </button>
@@ -179,7 +243,12 @@ const App: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {trips.map(trip => (
-                    <TripCard key={trip.id} trip={trip} onDelete={handleDeleteTrip} />
+                    <TripCard 
+                      key={trip.id} 
+                      trip={trip} 
+                      onDelete={handleDeleteTrip} 
+                      onEdit={openEditTripModal}
+                    />
                   ))}
                 </div>
               )}
@@ -279,7 +348,7 @@ const App: React.FC = () => {
       {/* Floating Action Button (FAB) for mobile convenience on Trips tab */}
       {activeTab === TabView.TRIPS && (
         <button
-          onClick={() => setIsTripModalOpen(true)}
+          onClick={openAddTripModal}
           className="fixed bottom-6 right-6 bg-primary hover:bg-indigo-700 text-white rounded-full p-4 shadow-xl transition-transform hover:scale-110 active:scale-95 z-40 md:hidden"
         >
           <Plus size={24} />
@@ -287,7 +356,12 @@ const App: React.FC = () => {
       )}
 
       {/* Modals */}
-      <AddTripModal isOpen={isTripModalOpen} onClose={() => setIsTripModalOpen(false)} onSave={handleAddTrip} />
+      <TripModal 
+        isOpen={isTripModalOpen} 
+        onClose={() => setIsTripModalOpen(false)} 
+        onSave={handleSaveTrip} 
+        tripToEdit={editingTrip}
+      />
       <AddIdeaModal isOpen={isIdeaModalOpen} onClose={() => setIsIdeaModalOpen(false)} onSave={handleAddIdea} />
     </div>
   );

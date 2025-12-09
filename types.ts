@@ -1,7 +1,15 @@
-export interface StayData {
-  ellyse: number;
-  emilio: number;
-  thor: number;
+
+export interface StaySegment {
+  id: string; // Unique ID for keying
+  houseId: 'ellyse' | 'emilio' | 'thor';
+  startDate: string;
+  endDate: string;
+}
+
+export interface TripEvent {
+  id: string;
+  title: string;
+  date?: string;
 }
 
 export interface Trip {
@@ -10,8 +18,9 @@ export interface Trip {
   endDate: string;
   flightNumber?: string;
   arrivalTime?: string;
-  pickupPerson: string;
-  stays: StayData;
+  pickupPerson: 'Ellyse' | 'Emilio' | 'Thor';
+  segments: StaySegment[];
+  events: TripEvent[];
   notes?: string;
 }
 
@@ -31,7 +40,13 @@ export enum TabView {
 }
 
 export const HOUSES = [
-  { id: 'ellyse', label: 'Ellyse', color: '#3B82F6' }, // Blue
-  { id: 'emilio', label: 'Emilio', color: '#F59E0B' }, // Amber
+  { id: 'ellyse', label: "Ellyse's House", color: '#3B82F6' }, // Blue
+  { id: 'emilio', label: "Emilio's House", color: '#F59E0B' }, // Amber
   { id: 'thor', label: "Thor's House", color: '#10B981' } // Emerald
+] as const;
+
+export const PICKUP_PEOPLE = [
+  "Ellyse",
+  "Emilio",
+  "Thor"
 ] as const;
