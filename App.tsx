@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { Trip, Idea, TabView } from './types';
@@ -143,7 +142,7 @@ const App: React.FC = () => {
       // Add new
       newTrips = [...trips, trip];
     }
-    // Sort by date
+    // Sort by date - this ensures new trips shuffle into the correct chronological order
     newTrips.sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
     
     setTrips(newTrips);
@@ -227,32 +226,28 @@ const App: React.FC = () => {
         {/* Content */}
         <div className="min-h-[400px]">
           {activeTab === TabView.TRIPS && (
-            <>
-              {trips.length === 0 ? (
-                <div className="text-center py-16 bg-white rounded-2xl border border-dashed border-gray-300">
-                  <Calendar className="mx-auto h-12 w-12 text-gray-300" />
-                  <h3 className="mt-2 text-sm font-medium text-gray-900">No trips planned</h3>
-                  <p className="mt-1 text-sm text-gray-500">Get started by adding a new trip for Grandma.</p>
-                  <div className="mt-6">
-                    <button onClick={openAddTripModal} className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-primary hover:bg-indigo-700">
-                      <Plus className="-ml-1 mr-2 h-5 w-5" aria-hidden="true" />
-                      Add First Trip
-                    </button>
-                  </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Add New Trip Card - Always visible */}
+              <button
+                onClick={openAddTripModal}
+                className="min-h-[250px] flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-primary hover:bg-indigo-50 hover:text-primary transition-all duration-200 group p-6"
+              >
+                <div className="bg-white p-4 rounded-full shadow-sm mb-4 group-hover:shadow-md group-hover:scale-110 transition-all text-primary">
+                  <Plus size={32} />
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {trips.map(trip => (
-                    <TripCard 
-                      key={trip.id} 
-                      trip={trip} 
-                      onDelete={handleDeleteTrip} 
-                      onEdit={openEditTripModal}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
+                <span className="font-semibold text-lg">Add New Trip</span>
+                <span className="text-sm text-gray-400 mt-2 text-center max-w-[200px]">Create a new itinerary block for future or past travels</span>
+              </button>
+
+              {trips.map(trip => (
+                <TripCard 
+                  key={trip.id} 
+                  trip={trip} 
+                  onDelete={handleDeleteTrip} 
+                  onEdit={openEditTripModal}
+                />
+              ))}
+            </div>
           )}
 
           {activeTab === TabView.CHART && (

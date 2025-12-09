@@ -53,15 +53,19 @@ export const Statistics: React.FC<StatisticsProps> = ({ trips }) => {
         <span>🥧</span> Grandma's Time Divided
       </h2>
       
-      <div className="h-80 w-full">
+      {/* 
+         Fix for Recharts warning: "width(-1) and height(-1) of chart should be greater than 0"
+         Providing an explicit style object with height ensures ResponsiveContainer can measure it immediately.
+      */}
+      <div style={{ width: '100%', height: 400 }}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
               data={data}
               cx="50%"
               cy="50%"
-              innerRadius={60}
-              outerRadius={100}
+              innerRadius={80}
+              outerRadius={120}
               paddingAngle={5}
               dataKey="value"
             >
